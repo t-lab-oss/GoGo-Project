@@ -1,6 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, Injector, afterNextRender, computed, inject, isDevMode, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { Checkin, Cluster, Trip, TripPlace } from 'shared';
 import { toApiError } from '../../../core/api/api-error';
@@ -16,13 +15,13 @@ import {
   todayLocal,
 } from '../../../core/format';
 import { BackLinkComponent } from '../../../ui/back-link.component';
-import { BottomSheetComponent } from '../../../ui/bottom-sheet.component';
 import { PlaceSheetComponent } from '../../trip-mode/place-sheet/place-sheet.component';
 import {
   DeleteClusterSheetComponent,
   pendingDeletion,
   type ClusterDeletion,
 } from '../delete-cluster-sheet/delete-cluster-sheet.component';
+import { ClusterEditSheetComponent, type ClusterDraft } from '../cluster-edit-sheet/cluster-edit-sheet.component';
 
 /** Quán trong một cụm: thêm, sửa, xoá và xem quán nào đã ghé. Check-in làm ở Trip Mode. */
 @Component({
@@ -30,11 +29,10 @@ import {
   imports: [
     NgTemplateOutlet,
     RouterLink,
-    FormsModule,
     BackLinkComponent,
-    BottomSheetComponent,
     PlaceSheetComponent,
     DeleteClusterSheetComponent,
+    ClusterEditSheetComponent,
   ],
   templateUrl: './cluster-detail.component.html',
 })
@@ -74,7 +72,6 @@ export class ClusterDetailComponent {
 
   // Sửa cụm
   readonly showCluster = signal(false);
-  readonly clusterDraft = { name: '', startTime: '', endTime: '' };
   readonly clusterSaving = signal(false);
   readonly clusterError = signal('');
   readonly deleting = signal(false);
@@ -264,19 +261,14 @@ export class ClusterDetailComponent {
 
   // Sửa cụm
   openCluster(): void {
-    const c = this.cluster();
-    if (!c) return;
-    this.clusterDraft.name = c.name;
-    this.clusterDraft.startTime = c.startTime;
-    this.clusterDraft.endTime = c.endTime;
     this.clusterError.set('');
     this.showCluster.set(true);
   }
 
-  saveCluster(): void {
+  saveCluster(draft: ClusterDraft): void {
     this.clusterSaving.set(true);
     this.clusterError.set('');
-    this.api.updateCluster(this.tripId, this.clusterId(), this.clusterDraft).subscribe({
+    this.api.updateCluster(this.tripId, this.clusterId(), draft).subscribe({
       next: (updated) => {
         this.mutateCluster((c) => ({
           ...c,

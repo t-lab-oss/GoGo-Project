@@ -292,74 +292,16 @@
       }
 
       @if (showCluster()) {
-        <app-bottom-sheet (closed)="showCluster.set(false)">
-          <h2 class="m-0 text-[22px] font-bold tracking-[-0.3px]">Sửa cụm</h2>
-          <form class="flex flex-col gap-3" (ngSubmit)="saveCluster()">
-            <div>
-              <label class="field-label" for="cn">Tên cụm</label>
-              <input
-                id="cn"
-                name="cn"
-                class="field-input"
-                type="text"
-                maxlength="40"
-                required
-                [(ngModel)]="clusterDraft.name"
-              />
-            </div>
-            <div class="flex gap-3">
-              <div class="min-w-0 flex-1">
-                <label class="field-label" for="g1">Từ</label>
-                <input
-                  id="g1"
-                  name="g1"
-                  class="field-input"
-                  type="time"
-                  required
-                  [(ngModel)]="clusterDraft.startTime"
-                />
-              </div>
-              <div class="min-w-0 flex-1">
-                <label class="field-label" for="g2">Đến</label>
-                <input
-                  id="g2"
-                  name="g2"
-                  class="field-input"
-                  type="time"
-                  required
-                  [(ngModel)]="clusterDraft.endTime"
-                />
-              </div>
-            </div>
-            @if (clusterError()) {
-              <p class="m-0 text-sm text-danger" role="alert">{{ clusterError() }}</p>
-            }
-            <button
-              type="submit"
-              class="btn btn-primary"
-              [disabled]="clusterSaving() || !clusterDraft.name.trim()"
-            >
-              {{ clusterSaving() ? 'Đang lưu…' : 'Lưu' }}
-            </button>
-            @if (clusters().length > 1) {
-              <button
-                type="button"
-                class="btn h-11 bg-transparent text-danger"
-                [disabled]="deleting()"
-                (click)="deleteCluster()"
-              >
-                Xoá cụm
-              </button>
-            }
-            <button
-              type="button"
-              class="btn h-11 bg-transparent text-muted"
-              (click)="showCluster.set(false)"
-            >
-              Huỷ
-            </button>
-          </form>
-        </app-bottom-sheet>
+        <app-cluster-edit-sheet
+          [cluster]="c"
+          [canDelete]="clusters().length > 1"
+          [saving]="clusterSaving()"
+          [deleting]="deleting()"
+          [error]="clusterError()"
+          (saved)="saveCluster($event)"
+          (removeRequested)="deleteCluster()"
+          (closed)="showCluster.set(false)"
+        />
       }
     } @else {
       <header class="flex items-center"><app-back-link [link]="['/trips', tripId]" /></header>

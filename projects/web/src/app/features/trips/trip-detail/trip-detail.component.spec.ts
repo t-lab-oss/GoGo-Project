@@ -22,10 +22,10 @@ const hasData = new HttpErrorResponse({
   error: { error: { code: 'CLUSTER_HAS_DATA', message: 'x', details: { placeCount: 2, checkinCount: 1 } } },
 });
 
-describe('xoá cụm ở trang chuyến', () => {
+describe('sửa và xoá cụm ở trang chuyến', () => {
   function setup() {
-    const api = jasmine.createSpyObj<TripsApi>('TripsApi', ['getTrip', 'listClusters', 'deleteCluster']);
-    api.getTrip.and.returnValue(of({ id: 't1', members: [], days: [] } as unknown as Trip));
+    const api = jasmine.createSpyObj<TripsApi>('TripsApi', ['getTrip', 'listClusters', 'updateCluster', 'deleteCluster']);
+    api.getTrip.and.returnValue(of({ id: 't1', startDate: '2026-01-01', endDate: '2026-01-02', totalSpent: 0, members: [], days: [] } as unknown as Trip));
     api.listClusters.and.returnValue(of([cluster('sang', 2), cluster('toi', 0)]));
     TestBed.configureTestingModule({
       providers: [
@@ -34,10 +34,36 @@ describe('xoá cụm ở trang chuyến', () => {
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ tripId: 't1' }) } } },
       ],
     });
-    const component = TestBed.createComponent(TripDetailComponent).componentInstance;
+    const fixture = TestBed.createComponent(TripDetailComponent);
+    const component = fixture.componentInstance;
     const ids = () => component.clusters().map((c) => c.id);
-    return { api, component, ids };
+    return { api, fixture, component, ids };
   }
+
+  it('bấm bút cạnh tên cụm, sửa rồi lưu thì danh sách đổi ngay và giữ số quán', () => {
+    const s = setup();
+    const draft = { name: 'Điểm tâm', startTime: '07:00', endTime: '09:00' };
+    s.api.updateCluster.and.returnValue(of({ ...cluster('sang', 0), ...draft }));
+    s.fixture.detectChanges();
+    const el = s.fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('button[aria-label="Sửa cụm sang"]')!.click();
+    s.fixture.detectChanges();
+    expect(el.querySelector('app-cluster-edit-sheet')).not.toBeNull();
+
+    s.component.saveEdit(draft);
+    expect(s.api.updateCluster).toHaveBeenCalledOnceWith('t1', 'sang', draft);
+    expect(s.component.clusters()[0]).toEqual(jasmine.objectContaining({ ...draft, placeCount: 2 }));
+    expect(s.component.editing()).toBeNull();
+  });
+
+  it('xoá cụm còn dữ liệu từ bảng sửa thì chuyển sang bảng xác nhận', () => {
+    const s = setup();
+    s.api.deleteCluster.and.returnValue(throwError(() => hasData));
+    s.component.openEdit(s.component.clusters()[0]!);
+    s.component.deleteCluster(s.component.editing()!);
+    expect(s.component.editing()).toBeNull();
+    expect(s.component.pendingDelete()?.id).toBe('sang');
+  });
 
   it('cụm trống xoá ngay', () => {
     const s = setup();

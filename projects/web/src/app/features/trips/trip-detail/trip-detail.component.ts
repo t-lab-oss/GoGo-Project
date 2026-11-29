@@ -13,6 +13,7 @@ import {
   pendingDeletion,
   type ClusterDeletion,
 } from '../delete-cluster-sheet/delete-cluster-sheet.component';
+import { ClusterEditSheetComponent, type ClusterDraft } from '../cluster-edit-sheet/cluster-edit-sheet.component';
 
 /** Trang "Chuẩn bị chuyến": thông tin chuyến, thành viên và các cụm quán. */
 @Component({
@@ -24,6 +25,7 @@ import {
     BackLinkComponent,
     BottomSheetComponent,
     DeleteClusterSheetComponent,
+    ClusterEditSheetComponent,
   ],
   templateUrl: './trip-detail.component.html',
 })
@@ -40,6 +42,11 @@ export class TripDetailComponent {
   readonly newCluster = { name: '', startTime: '08:00', endTime: '10:00' };
   readonly adding = signal(false);
   readonly addError = signal('');
+
+  /** Cụm đang mở bảng sửa. */
+  readonly editing = signal<Cluster | null>(null);
+  readonly editSaving = signal(false);
+  readonly editError = signal('');
 
   /** Cụm đang được xoá, để khoá nút trong lúc chờ. */
   readonly deletingId = signal('');
@@ -100,23 +107,56 @@ export class TripDetailComponent {
     });
   }
 
+  openEdit(cluster: Cluster): void {
+    this.editError.set('');
+    this.deleteError.set('');
+    this.editing.set(cluster);
+  }
+
+  saveEdit(draft: ClusterDraft): void {
+    const target = this.editing();
+    if (!target || this.editSaving()) return;
+    this.editSaving.set(true);
+    this.editError.set('');
+    this.deleteError.set('');
+    this.api.updateCluster(this.tripId, target.id, draft).subscribe({
+      next: ({ name, startTime, endTime }) => {
+        this.clusters.update((list) =>
+          list.map((c) => (c.id === target.id ? { ...c, name, startTime, endTime } : c)),
+        );
+        this.editSaving.set(false);
+        this.editing.set(null);
+      },
+      error: (err) => {
+        this.editSaving.set(false);
+        this.editError.set(toApiError(err).message);
+      },
+    });
+  }
+
   /** Cụm trống xoá ngay; cụm còn quán hoặc đã check-in thì server đòi xác nhận. */
   deleteCluster(cluster: { id: string; name: string }, confirmed = false): void {
     if (this.deletingId()) return;
     this.deletingId.set(cluster.id);
+    this.editError.set('');
     this.deleteError.set('');
     this.api.deleteCluster(this.tripId, cluster.id, confirmed).subscribe({
       next: () => {
         this.clusters.update((list) => list.filter((c) => c.id !== cluster.id));
         this.pendingDelete.set(null);
+        this.editing.set(null);
         this.deletingId.set('');
       },
       error: (err) => {
         this.deletingId.set('');
         const apiError = toApiError(err);
         const pending = pendingDeletion(apiError, cluster);
-        if (pending) this.pendingDelete.set(pending);
-        else this.deleteError.set(apiError.message);
+        if (!pending) {
+          this.deleteError.set(apiError.message);
+          return;
+        }
+        this.editing.set(null);
+        this.pendingDelete.set(pending);
       },
     });
   }
