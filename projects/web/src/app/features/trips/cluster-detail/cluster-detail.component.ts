@@ -18,6 +18,11 @@ import {
 import { BackLinkComponent } from '../../../ui/back-link.component';
 import { BottomSheetComponent } from '../../../ui/bottom-sheet.component';
 import { PlaceSheetComponent } from '../../trip-mode/place-sheet/place-sheet.component';
+import {
+  DeleteClusterSheetComponent,
+  pendingDeletion,
+  type ClusterDeletion,
+} from '../delete-cluster-sheet/delete-cluster-sheet.component';
 
 /** Quán trong một cụm: thêm, sửa, xoá và xem quán nào đã ghé. Check-in làm ở Trip Mode. */
 @Component({
@@ -29,6 +34,7 @@ import { PlaceSheetComponent } from '../../trip-mode/place-sheet/place-sheet.com
     BackLinkComponent,
     BottomSheetComponent,
     PlaceSheetComponent,
+    DeleteClusterSheetComponent,
   ],
   templateUrl: './cluster-detail.component.html',
 })
@@ -71,6 +77,9 @@ export class ClusterDetailComponent {
   readonly clusterDraft = { name: '', startTime: '', endTime: '' };
   readonly clusterSaving = signal(false);
   readonly clusterError = signal('');
+  readonly deleting = signal(false);
+  /** Cụm còn dữ liệu đang chờ người dùng xác nhận xoá. */
+  readonly pendingDelete = signal<ClusterDeletion | null>(null);
 
   /** Màu của cụm đang xem. */
   readonly theme = computed(() => clusterTheme(this.cluster()?.type ?? 'custom'));
@@ -88,6 +97,8 @@ export class ClusterDetailComponent {
     this.route.paramMap.subscribe((params) => {
       this.clusterId.set(params.get('clusterId') ?? '');
       this.sheet.set(null);
+      this.pendingDelete.set(null);
+      this.deleting.set(false);
       if (this.trip()) this.loadCheckins();
     });
     this.load();
@@ -283,12 +294,32 @@ export class ClusterDetailComponent {
     });
   }
 
-  deleteCluster(): void {
-    if (!window.confirm('Xoá cụm này?')) return;
-    this.api.deleteCluster(this.tripId, this.clusterId()).subscribe({
+  /** Cụm trống xoá ngay; cụm còn quán hoặc đã check-in thì server đòi xác nhận. */
+  deleteCluster(confirmed = false): void {
+    const c = this.cluster();
+    if (!c || this.deleting()) return;
+    this.deleting.set(true);
+    this.clusterError.set('');
+    this.api.deleteCluster(this.tripId, c.id, confirmed).subscribe({
       next: () => void this.router.navigate(['/trips', this.tripId]),
-      error: (err) => this.clusterError.set(toApiError(err).message),
+      error: (err) => {
+        this.deleting.set(false);
+        const apiError = toApiError(err);
+        const pending = pendingDeletion(apiError, c);
+        if (!pending) {
+          this.clusterError.set(apiError.message);
+          return;
+        }
+        this.showCluster.set(false);
+        this.pendingDelete.set(pending);
+      },
     });
+  }
+
+  cancelDelete(): void {
+    if (this.deleting()) return;
+    this.pendingDelete.set(null);
+    this.clusterError.set('');
   }
 
   private mutateCluster(fn: (c: Cluster) => Cluster): void {

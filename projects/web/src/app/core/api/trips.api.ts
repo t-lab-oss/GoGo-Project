@@ -98,8 +98,10 @@ export class TripsApi {
       .pipe(map((r) => r.cluster));
   }
 
-  deleteCluster(tripId: string, clusterId: string): Observable<void> {
-    return this.http.delete<void>(`/api/trips/${tripId}/clusters/${clusterId}`);
+  /** Cụm còn quán hoặc đã có check-in trả CLUSTER_HAS_DATA, cần gọi lại với `confirmed`. */
+  deleteCluster(tripId: string, clusterId: string, confirmed = false): Observable<void> {
+    const params: Record<string, string> = confirmed ? { confirm: 'true' } : {};
+    return this.http.delete<void>(`/api/trips/${tripId}/clusters/${clusterId}`, { params });
   }
 
   // Quán

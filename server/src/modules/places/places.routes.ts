@@ -11,7 +11,7 @@ import { parseAllowedMapsUrl } from '../../lib/maps-url';
 import { shortestRoute } from '../../lib/routing';
 import { timeIn } from '../../lib/trip-dates';
 import { CheckinModel } from '../checkins/checkin.model';
-import { ClusterModel, type ClusterDoc } from '../clusters/cluster.model';
+import { ACTIVE_CLUSTER, ClusterModel, type ClusterDoc } from '../clusters/cluster.model';
 import { toTripPlace } from './place.dto';
 import { TripPlaceModel, type TripPlaceDoc } from './trip-place.model';
 
@@ -112,7 +112,7 @@ function checkMapsUrl(value: string | null | undefined): string | null | undefin
 type Id = Types.ObjectId | string;
 
 async function findCluster(tripId: Id, clusterId: string): Promise<ClusterDoc> {
-  const filter: Record<string, unknown> = { _id: clusterId, tripId };
+  const filter: Record<string, unknown> = { _id: clusterId, tripId, ...ACTIVE_CLUSTER };
   const cluster = await ClusterModel.findOne(filter).lean<ClusterDoc>();
   if (!cluster) throw new AppError(404, 'CLUSTER_NOT_FOUND', 'Không tìm thấy cụm này trong chuyến.');
   return cluster;
@@ -123,7 +123,9 @@ async function findCluster(tripId: Id, clusterId: string): Promise<ClusterDoc> {
  * (nhiều cụm cùng chứa thì lấy cụm bắt đầu muộn nhất, tức cụ thể nhất), không có thì cụm "Đi chơi".
  */
 async function autoCluster(trip: NonNullable<Express.Request['trip']>): Promise<ClusterDoc> {
-  const clusters = await ClusterModel.find({ tripId: trip._id }).sort({ order: 1 }).lean<ClusterDoc[]>();
+  const clusters = await ClusterModel.find({ tripId: trip._id, ...ACTIVE_CLUSTER })
+    .sort({ order: 1 })
+    .lean<ClusterDoc[]>();
   const t = timeIn(now(), trip.tz);
   const containing = clusters
     .filter((c) => c.startTime <= t && t < c.endTime)

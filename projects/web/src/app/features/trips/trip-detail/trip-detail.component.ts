@@ -8,11 +8,23 @@ import { STATUS_LABEL, formatDM, formatVnd } from '../../../core/format';
 import { AvatarComponent } from '../../../ui/avatar.component';
 import { BackLinkComponent } from '../../../ui/back-link.component';
 import { BottomSheetComponent } from '../../../ui/bottom-sheet.component';
+import {
+  DeleteClusterSheetComponent,
+  pendingDeletion,
+  type ClusterDeletion,
+} from '../delete-cluster-sheet/delete-cluster-sheet.component';
 
 /** Trang "Chuẩn bị chuyến": thông tin chuyến, thành viên và các cụm quán. */
 @Component({
   selector: 'app-trip-detail',
-  imports: [RouterLink, FormsModule, AvatarComponent, BackLinkComponent, BottomSheetComponent],
+  imports: [
+    RouterLink,
+    FormsModule,
+    AvatarComponent,
+    BackLinkComponent,
+    BottomSheetComponent,
+    DeleteClusterSheetComponent,
+  ],
   templateUrl: './trip-detail.component.html',
 })
 export class TripDetailComponent {
@@ -28,6 +40,12 @@ export class TripDetailComponent {
   readonly newCluster = { name: '', startTime: '08:00', endTime: '10:00' };
   readonly adding = signal(false);
   readonly addError = signal('');
+
+  /** Cụm đang được xoá, để khoá nút trong lúc chờ. */
+  readonly deletingId = signal('');
+  readonly deleteError = signal('');
+  /** Cụm còn dữ liệu đang chờ người dùng xác nhận. */
+  readonly pendingDelete = signal<ClusterDeletion | null>(null);
 
   readonly statusLabel = STATUS_LABEL;
   readonly formatDM = formatDM;
@@ -80,6 +98,33 @@ export class TripDetailComponent {
         this.addError.set(toApiError(err).message);
       },
     });
+  }
+
+  /** Cụm trống xoá ngay; cụm còn quán hoặc đã check-in thì server đòi xác nhận. */
+  deleteCluster(cluster: { id: string; name: string }, confirmed = false): void {
+    if (this.deletingId()) return;
+    this.deletingId.set(cluster.id);
+    this.deleteError.set('');
+    this.api.deleteCluster(this.tripId, cluster.id, confirmed).subscribe({
+      next: () => {
+        this.clusters.update((list) => list.filter((c) => c.id !== cluster.id));
+        this.pendingDelete.set(null);
+        this.deletingId.set('');
+      },
+      error: (err) => {
+        this.deletingId.set('');
+        const apiError = toApiError(err);
+        const pending = pendingDeletion(apiError, cluster);
+        if (pending) this.pendingDelete.set(pending);
+        else this.deleteError.set(apiError.message);
+      },
+    });
+  }
+
+  cancelDelete(): void {
+    if (this.deletingId()) return;
+    this.pendingDelete.set(null);
+    this.deleteError.set('');
   }
 
   private fail(err: unknown): void {

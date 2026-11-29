@@ -105,6 +105,7 @@ Dùng để xoay refresh token (mỗi lần refresh thì cấp token mới và v
 | `type` | string | `breakfast`, `lunch`, `dinner`, `activity`, `custom` |
 | `startTime`, `endTime` | string | `"HH:mm"` |
 | `order` | int | Thứ tự hiển thị |
+| `isArchived`, `archivedAt` | boolean, date | Cụm đã xoá nhưng còn lịch sử: ẩn khỏi giao diện |
 
 Khi tạo Trip, server tạo sẵn 4 cụm (giờ mặc định là đề xuất, chỉnh được): Ăn sáng 06:00–09:00, Ăn trưa 11:00–14:00, Ăn tối 17:00–21:00, Đi chơi 09:00–17:00. Không có bật/tắt cụm.
 
@@ -281,7 +282,7 @@ Lưu ý: Mongoose mặc định lưu `Number` là số thực. Nếu dùng valid
 - **Tạo check-in:** một request ghi hai tài liệu (`moments` nếu có ảnh, rồi `checkins`). Dùng transaction nếu cluster hỗ trợ, nếu không thì thứ tự ghi (moment trước, check-in sau) cộng `_id` do client sinh để gửi lại là an toàn. Cần kiểm tra Atlas M0 có hỗ trợ transaction khi triển khai.
 - **Xoá Trip:** xoá `clusters`, `tripPlaces`, `checkins`, `expenses`, `moments`, `notifications` của trip. Trước đó lấy danh sách `photo.path` và `photo.thumbPath` để xoá file trong Supabase. Nếu xoá file lỗi thì ghi log để dọn lại sau, không chặn việc xoá.
 - **Xoá quán (`tripPlaces`):** chưa có check-in thì xoá cứng. Đã có check-in thì `isArchived = true`.
-- **Xoá cụm:** chỉ cụm `custom`, và chỉ khi cụm trống.
+- **Xoá cụm:** mọi cụm, trừ cụm cuối cùng của chuyến. Cụm còn quán hoặc đã có check-in phải xác nhận. Quán trong cụm xoá theo quy tắc ở trên. Cụm còn check-in hoặc quán lưu trữ thì `isArchived = true` (giữ tên cho recap và chi tiêu), không thì xoá cứng.
 - **Xoá khoảnh khắc:** xoá file ảnh và thumbnail, gỡ `momentId` khỏi `checkins` nếu có, gỡ `coverMomentId` nếu đang là ảnh bìa.
 - **Rút ngắn ngày của Trip:** dữ liệu thuộc ngày bị bỏ **không bị xoá**, chỉ ẩn khỏi giao diện (mặc định đề xuất). Nới lại ngày thì hiện ra lại. Có hỏi xác nhận ở API (FR-2).
 - **Thành viên rời chuyến:** moment, check-in, chi tiêu họ đã tạo vẫn giữ nguyên, hiển thị theo `username`.

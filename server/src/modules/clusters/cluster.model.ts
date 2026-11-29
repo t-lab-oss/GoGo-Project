@@ -14,6 +14,9 @@ const clusterSchema = new Schema(
     startTime: { type: String, required: true, match: TIME },
     endTime: { type: String, required: true, match: TIME },
     order: { type: Number, required: true },
+    // Cụm đã xoá nhưng còn lịch sử check-in: ẩn đi, giữ lại tên cho recap và chi tiêu.
+    isArchived: { type: Boolean, default: false },
+    archivedAt: { type: Date },
   },
   { timestamps: true },
 );
@@ -22,6 +25,9 @@ clusterSchema.index({ tripId: 1, order: 1 });
 
 export type ClusterDoc = InferSchemaType<typeof clusterSchema> & { _id: Types.ObjectId };
 export const ClusterModel = model('Cluster', clusterSchema, 'clusters');
+
+/** Lọc bỏ cụm đã xoá. Dùng $ne vì cụm tạo từ trước chưa có trường này. */
+export const ACTIVE_CLUSTER = { isArchived: { $ne: true } } as const;
 
 /** 4 cụm mặc định khi tạo chuyến (Database Design mục 3.4). */
 export const DEFAULT_CLUSTERS = [

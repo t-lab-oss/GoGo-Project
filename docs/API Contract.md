@@ -61,7 +61,7 @@ Lỗi kiểm tra dữ liệu: `details` là mảng `[{ "field": "endDate", "mess
 | 409 | `USERNAME_TAKEN` | Tên đăng nhập trùng |
 | 409 | `ALREADY_MEMBER` | Người được mời đã ở trong chuyến |
 | 409 | `PLACE_ALREADY_IN_CLUSTER` | Quán đã có trong cụm |
-| 409 | `CLUSTER_NOT_EMPTY`, `CLUSTER_PROTECTED` | Xoá cụm còn quán, hoặc xoá cụm mặc định |
+| 409 | `CLUSTER_LAST`, `CLUSTER_HAS_DATA` | Xoá cụm cuối cùng của chuyến; hoặc xoá cụm còn quán, đã check-in mà chưa xác nhận |
 | 409 | `DAYS_HAVE_DATA` | Rút ngắn ngày làm mất ngày đang có dữ liệu, cần xác nhận |
 | 409 | `ALREADY_CHECKED_IN` | Quán đã có check-in trong ngày đó (`details.checkinId`) |
 | 409 | `ID_CONFLICT` | ID do client sinh đã thuộc tài nguyên khác |
@@ -220,7 +220,7 @@ Query: `date=2026-12-05` (tuỳ chọn), `include=places,checkins` (tuỳ chọn
 | `POST /trips/:tripId/clusters` | Body `{ name, startTime, endTime }` → `201 { cluster }` (`type: "custom"`) |
 | `GET /trips/:tripId/clusters/:clusterId` | → `200 { cluster }` |
 | `PATCH /trips/:tripId/clusters/:clusterId` | Body `{ name?, startTime?, endTime?, order? }` → `200 { cluster }`. Sửa được tên và giờ của mọi cụm |
-| `DELETE /trips/:tripId/clusters/:clusterId` | → `204`. Chỉ cụm `custom`: `409 CLUSTER_PROTECTED` với cụm mặc định, `409 CLUSTER_NOT_EMPTY` nếu còn quán |
+| `DELETE /trips/:tripId/clusters/:clusterId?confirm=true` | → `204`. Cụm còn quán hoặc đã có check-in mà thiếu `confirm=true` → `409 CLUSTER_HAS_DATA` (`details: { placeCount, checkinCount }`). Xoá được mọi cụm, quán trong cụm xoá theo; quán và cụm đã có check-in chỉ lưu trữ. `409 CLUSTER_LAST` nếu là cụm cuối cùng |
 
 ## 7. Quán (FR-6, FR-10, FR-11, FR-17)
 

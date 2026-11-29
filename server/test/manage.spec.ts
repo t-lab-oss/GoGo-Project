@@ -130,7 +130,7 @@ describe('ảnh đại diện chuyến đi', () => {
 });
 
 describe('cụm và quán', () => {
-  it('thêm, sửa, xoá cụm tự tạo; cụm mặc định được bảo vệ', async () => {
+  it('thêm, sửa, xoá cụm tự tạo', async () => {
     const tripId = await newTrip();
     const created = await call('post', `/trips/${tripId}/clusters`).send({
       name: 'Cà phê',
@@ -142,10 +142,74 @@ describe('cụm và quán', () => {
     const patched = await call('patch', `/trips/${tripId}/clusters/${id}`).send({ name: 'Cà phê chiều' });
     expect(patched.body.cluster.name).toBe('Cà phê chiều');
     expect((await call('delete', `/trips/${tripId}/clusters/${id}`)).status).toBe(204);
+    expect((await call('get', `/trips/${tripId}/clusters`)).body.items).toHaveLength(4);
+  });
 
-    const list = await call('get', `/trips/${tripId}/clusters`);
-    const res = await call('delete', `/trips/${tripId}/clusters/${list.body.items[0].id}`);
-    expect(res.body.error.code).toBe('CLUSTER_PROTECTED');
+  const clustersOf = async (tripId: string) =>
+    (await call('get', `/trips/${tripId}/clusters`)).body.items as { id: string; name: string }[];
+
+  it('xoá được cụm mặc định còn quán, quán trong cụm xoá theo', async () => {
+    const tripId = await newTrip();
+    const [first] = await clustersOf(tripId);
+    const place = await call('post', `/trips/${tripId}/places`).send({
+      clusterId: first!.id,
+      label: 'Quán 4',
+      address: '12 Trần Phú',
+    });
+    expect(place.status).toBe(201);
+
+    // Chưa xác nhận thì không xoá gì.
+    const blocked = await call('delete', `/trips/${tripId}/clusters/${first!.id}`);
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error.code).toBe('CLUSTER_HAS_DATA');
+    expect(blocked.body.error.details).toEqual({ placeCount: 1, checkinCount: 0 });
+    expect(await clustersOf(tripId)).toHaveLength(4);
+    expect((await call('get', `/trips/${tripId}/places`)).body.items).toHaveLength(1);
+
+    expect((await call('delete', `/trips/${tripId}/clusters/${first!.id}?confirm=true`)).status).toBe(204);
+    expect((await clustersOf(tripId)).map((c) => c.id)).not.toContain(first!.id);
+    expect((await call('get', `/trips/${tripId}/places`)).body.items).toHaveLength(0);
+    expect(await mongoose.connection.collection('tripPlaces').countDocuments()).toBe(0);
+    expect(await mongoose.connection.collection('clusters').countDocuments()).toBe(3);
+  });
+
+  it('xoá cụm đã có check-in: ẩn cụm và quán, recap vẫn giữ tên cụm', async () => {
+    const { tripId } = await tripWithCheckin();
+    const checkin = (await call('get', `/trips/${tripId}/checkins`)).body.items[0];
+    const used = (await clustersOf(tripId)).find((c) => c.id === checkin.clusterId)!;
+
+    // Quán đã xoá nhưng cụm còn check-in thì vẫn phải xác nhận.
+    await call('delete', `/trips/${tripId}/places/${checkin.tripPlaceId}`);
+    const blocked = await call('delete', `/trips/${tripId}/clusters/${used.id}`);
+    expect(blocked.body.error.details).toEqual({ placeCount: 0, checkinCount: 1 });
+
+    expect((await call('delete', `/trips/${tripId}/clusters/${used.id}?confirm=true`)).status).toBe(204);
+    expect((await clustersOf(tripId)).map((c) => c.id)).not.toContain(used.id);
+    expect((await call('get', `/trips/${tripId}/places`)).body.items).toHaveLength(0);
+    expect((await call('get', `/trips/${tripId}/checkins`)).body.items).toHaveLength(1);
+    const recap = await call('get', `/trips/${tripId}/recap/days/2026-11-23`);
+    expect(recap.body.visits[0].clusterName).toBe(used.name);
+
+    // Cụm đã xoá thì không sửa, không xoá lại và không thêm quán vào được nữa.
+    expect((await call('patch', `/trips/${tripId}/clusters/${used.id}`).send({ name: 'X' })).status).toBe(404);
+    expect((await call('delete', `/trips/${tripId}/clusters/${used.id}`)).status).toBe(404);
+    const add = await call('post', `/trips/${tripId}/places`).send({ clusterId: used.id, label: 'Quán 5', address: '1 Lê Lợi' });
+    expect(add.body.error.code).toBe('CLUSTER_NOT_FOUND');
+    // Không chọn cụm thì quán vào một cụm còn lại.
+    const auto = await call('post', `/trips/${tripId}/places`).send({ label: 'Quán 6', address: '2 Lê Lợi' });
+    expect(auto.status).toBe(201);
+    expect(auto.body.place.clusterId).not.toBe(used.id);
+  });
+
+  it('không xoá được cụm cuối cùng', async () => {
+    const tripId = await newTrip();
+    const items = await clustersOf(tripId);
+    for (const c of items.slice(1)) {
+      expect((await call('delete', `/trips/${tripId}/clusters/${c.id}`)).status).toBe(204);
+    }
+    const res = await call('delete', `/trips/${tripId}/clusters/${items[0]!.id}`);
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('CLUSTER_LAST');
   });
 
   it('xoá quán đã check-in thì lưu trữ, check-in vẫn còn', async () => {

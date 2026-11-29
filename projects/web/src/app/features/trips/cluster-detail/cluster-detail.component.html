@@ -18,10 +18,14 @@
         <button
           type="button"
           class="inline-flex flex-none cursor-pointer items-center rounded-full border-0 bg-brand-soft px-[11px] py-[5px] text-xs font-semibold text-brand"
-          aria-label="Sửa tên và giờ của cụm"
+          aria-label="Sửa hoặc xoá cụm"
           (click)="openCluster()"
         >
           {{ c.startTime }}–{{ c.endTime }}
+          <svg class="ml-1.5" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 20h9" />
+            <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+          </svg>
         </button>
       </header>
 
@@ -277,9 +281,19 @@
         />
       }
 
+      @if (pendingDelete(); as target) {
+        <app-delete-cluster-sheet
+          [target]="target"
+          [busy]="deleting()"
+          [error]="clusterError()"
+          (confirmed)="deleteCluster(true)"
+          (closed)="cancelDelete()"
+        />
+      }
+
       @if (showCluster()) {
         <app-bottom-sheet (closed)="showCluster.set(false)">
-          <h2 class="m-0 text-[22px] font-bold tracking-[-0.3px]">Giờ của cụm</h2>
+          <h2 class="m-0 text-[22px] font-bold tracking-[-0.3px]">Sửa cụm</h2>
           <form class="flex flex-col gap-3" (ngSubmit)="saveCluster()">
             <div>
               <label class="field-label" for="cn">Tên cụm</label>
@@ -327,10 +341,11 @@
             >
               {{ clusterSaving() ? 'Đang lưu…' : 'Lưu' }}
             </button>
-            @if (c.type === 'custom') {
+            @if (clusters().length > 1) {
               <button
                 type="button"
                 class="btn h-11 bg-transparent text-danger"
+                [disabled]="deleting()"
                 (click)="deleteCluster()"
               >
                 Xoá cụm

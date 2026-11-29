@@ -13,7 +13,7 @@ import { toCheckin } from '../checkins/checkin.dto';
 import { CheckinModel } from '../checkins/checkin.model';
 import { toTripPlace } from '../places/place.dto';
 import { TripPlaceModel } from '../places/trip-place.model';
-import { ClusterModel, type ClusterDoc } from './cluster.model';
+import { ACTIVE_CLUSTER, ClusterModel, type ClusterDoc } from './cluster.model';
 
 export const clustersRouter = Router({ mergeParams: true });
 
@@ -59,7 +59,9 @@ clustersRouter.get('/', async (req, res) => {
     throw new AppError(422, 'DATE_OUT_OF_RANGE', 'Ngày này nằm ngoài khoảng ngày của chuyến.');
   }
 
-  const clusters = await ClusterModel.find({ tripId: trip._id }).sort({ order: 1 }).lean<ClusterDoc[]>();
+  const clusters = await ClusterModel.find({ tripId: trip._id, ...ACTIVE_CLUSTER })
+    .sort({ order: 1 })
+    .lean<ClusterDoc[]>();
   const places = await TripPlaceModel.find({ tripId: trip._id, isArchived: false })
     .sort({ order: 1 })
     .lean();
@@ -133,7 +135,7 @@ const patchSchema = z.object({
 async function loadCluster(req: Request): Promise<ClusterDoc> {
   const id = String((req.params as Record<string, string>)['clusterId']);
   const cluster = isObjectId(id)
-    ? await ClusterModel.findOne({ _id: id, tripId: req.trip!._id }).lean<ClusterDoc>()
+    ? await ClusterModel.findOne({ _id: id, tripId: req.trip!._id, ...ACTIVE_CLUSTER }).lean<ClusterDoc>()
     : null;
   if (!cluster) throw new AppError(404, 'CLUSTER_NOT_FOUND', 'Không tìm thấy cụm này.');
   return cluster;
@@ -189,14 +191,46 @@ clustersRouter.patch('/:clusterId', async (req, res) => {
   res.json({ cluster: toClusterDto(updated ?? cluster, await countPlaces(cluster)) });
 });
 
+/**
+ * Xoá cụm nào cũng được, kể cả cụm mặc định và cụm còn quán, miễn chuyến còn lại ít nhất một cụm.
+ * Quán trong cụm bị xoá theo. Quán và cụm đã có check-in chỉ lưu trữ để recap và chi tiêu giữ nguyên.
+ * Cụm còn quán hoặc đã có check-in thì phải gửi kèm `confirm=true`.
+ */
 clustersRouter.delete('/:clusterId', async (req, res) => {
   const cluster = await loadCluster(req);
-  if (cluster.type !== 'custom') {
-    throw new AppError(409, 'CLUSTER_PROTECTED', 'Cụm mặc định không xoá được, bạn chỉ sửa được tên và giờ.');
+  const { tripId, _id: clusterId } = cluster;
+  if ((await ClusterModel.countDocuments({ tripId, ...ACTIVE_CLUSTER })) <= 1) {
+    throw new AppError(409, 'CLUSTER_LAST', 'Chuyến cần ít nhất một cụm nên không xoá được cụm cuối cùng.');
   }
-  if ((await countPlaces(cluster)) > 0) {
-    throw new AppError(409, 'CLUSTER_NOT_EMPTY', 'Cụm còn quán, hãy chuyển hoặc xoá các quán trước.');
+
+  if (req.query['confirm'] !== 'true') {
+    const own = await TripPlaceModel.find({ tripId, clusterId }, { _id: 1 }).lean();
+    const [placeCount, checkinCount] = await Promise.all([
+      countPlaces(cluster),
+      // Gồm cả check-in của quán đã chuyển từ cụm khác sang.
+      CheckinModel.countDocuments({ tripId, $or: [{ clusterId }, { tripPlaceId: { $in: own.map((p) => p._id) } }] }),
+    ]);
+    if (placeCount > 0 || checkinCount > 0) {
+      throw new AppError(409, 'CLUSTER_HAS_DATA', 'Cụm còn quán hoặc đã có check-in, hãy xác nhận trước khi xoá.', {
+        placeCount,
+        checkinCount,
+      });
+    }
   }
-  await ClusterModel.deleteOne({ _id: cluster._id });
+
+  const visited = await CheckinModel.distinct('tripPlaceId', { tripId });
+  await TripPlaceModel.updateMany(
+    { tripId, clusterId, isArchived: false, _id: { $in: visited } },
+    { $set: { isArchived: true, archivedAt: now() } },
+  );
+  await TripPlaceModel.deleteMany({ tripId, clusterId, isArchived: false });
+
+  const hasHistory =
+    (await CheckinModel.exists({ tripId, clusterId })) ?? (await TripPlaceModel.exists({ tripId, clusterId }));
+  if (hasHistory) {
+    await ClusterModel.updateOne({ _id: clusterId }, { $set: { isArchived: true, archivedAt: now() } });
+  } else {
+    await ClusterModel.deleteOne({ _id: clusterId });
+  }
   res.status(204).end();
 });
