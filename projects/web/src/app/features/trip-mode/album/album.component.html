@@ -65,6 +65,16 @@
         @for (one of [m]; track one.id) {
           <div class="photo relative my-4 aspect-square w-full flex-none select-none overflow-hidden rounded-[40px] bg-white/10">
             <img class="h-full w-full object-cover" [src]="one.photoUrl" [alt]="one.note || 'Ảnh của ' + one.user.username" draggable="false" (error)="onImageError(one)" />
+            <button
+              type="button"
+              class="absolute right-3 top-3 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border-0 text-white shadow-[0_4px_12px_rgba(0,0,0,0.25)] disabled:opacity-60"
+              style="background: linear-gradient(135deg, #ff8db6, #17709f)"
+              aria-label="Lưu ảnh về máy"
+              [disabled]="saving() !== null"
+              (click)="saveOne()"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14" /></svg>
+            </button>
             @if (one.note && mode() === 'view') {
               <p class="absolute inset-x-0 bottom-3 m-0 flex justify-center px-4">
                 <span class="max-w-full break-words rounded-3xl bg-black/35 px-4 py-2 text-center text-sm font-semibold backdrop-blur-sm">{{ one.note }}</span>
@@ -84,6 +94,9 @@
 
         @if (actionError()) {
           <p class="m-0 mb-3 rounded-xl bg-accent-soft px-3.5 py-2.5 text-center text-sm text-danger" role="alert">{{ actionError() }}</p>
+        }
+        @if (saveError()) {
+          <p class="m-0 mb-3 rounded-xl bg-accent-soft px-3.5 py-2.5 text-center text-sm text-danger" role="alert">{{ saveError() }}</p>
         }
         @switch (mode()) {
           @case ('edit') {

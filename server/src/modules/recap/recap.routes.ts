@@ -4,6 +4,7 @@ import { AppError } from '../../lib/app-error';
 import { buildDays, timeIn } from '../../lib/trip-dates';
 import { CheckinModel, type CheckinDoc } from '../checkins/checkin.model';
 import { ClusterModel, type ClusterDoc } from '../clusters/cluster.model';
+import { MomentModel } from '../moments/moment.model';
 import { ExpenseModel, type ExpenseDoc } from '../expenses/expense.model';
 import { TripPlaceModel, type TripPlaceDoc } from '../places/trip-place.model';
 
@@ -14,10 +15,11 @@ recapRouter.get('/', async (req, res) => {
   const trip = req.trip!;
   const days = buildDays(trip.startDate, trip.endDate).map((d) => d.date);
 
-  const [checkins, expenses, places] = await Promise.all([
+  const [checkins, expenses, places, momentCount] = await Promise.all([
     CheckinModel.find({ tripId: trip._id, dayDate: { $in: days } }).sort({ takenAt: 1 }).lean<CheckinDoc[]>(),
     ExpenseModel.find({ tripId: trip._id, dayDate: { $in: days } }).lean<ExpenseDoc[]>(),
     TripPlaceModel.find({ tripId: trip._id }).lean<TripPlaceDoc[]>(),
+    MomentModel.countDocuments({ tripId: trip._id, dayDate: { $in: days } }),
   ]);
   const placeOf = new Map(places.map((p) => [String(p._id), p]));
   const spentOn = (date: string) => expenses.filter((e) => e.dayDate === date).reduce((s, e) => s + e.amount, 0);
@@ -26,7 +28,7 @@ recapRouter.get('/', async (req, res) => {
     stats: {
       dayCount: days.length,
       visitedCount: new Set(checkins.map((c) => String(c.tripPlaceId))).size,
-      momentCount: 0,
+      momentCount,
       totalSpent: expenses.reduce((s, e) => s + e.amount, 0),
     },
     route: checkins.map((c) => {

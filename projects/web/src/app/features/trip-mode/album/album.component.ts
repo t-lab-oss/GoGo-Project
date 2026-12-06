@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import type { Moment, TripDay } from 'shared';
 import { toApiError } from '../../../core/api/api-error';
+import { downloadBlob, photoFileName, squareBlob } from './save-photos';
 import { trapTab } from '../dialog-keys';
 import { SwipeDirective } from '../swipe.directive';
 import { MOODS, formatDayLabel, groupByDay, timeOf, type SwipeDirection } from '../trip-mode.logic';
@@ -57,6 +58,10 @@ export class AlbumComponent implements OnInit {
   protected readonly place = signal('');
   protected readonly busy = signal(false);
   protected readonly actionError = signal('');
+
+  /** Tiến độ lưu ảnh: null khi không lưu gì. */
+  protected readonly saving = signal<{ done: number; total: number } | null>(null);
+  protected readonly saveError = signal('');
 
   private retriedExpired = false;
 
@@ -186,6 +191,20 @@ export class AlbumComponent implements OnInit {
       },
       error: (err: unknown) => this.fail(err),
     });
+  }
+
+  /** Lưu ảnh đang xem về máy, khổ vuông. */
+  protected async saveOne(): Promise<void> {
+    const m = this.viewing();
+    if (!m || this.saving()) return;
+    this.saveError.set('');
+    this.saving.set({ done: 0, total: 1 });
+    try {
+      downloadBlob(await squareBlob(m.photoUrl), photoFileName(m));
+    } catch {
+      this.saveError.set('Chưa lưu được ảnh này, hãy thử lại.');
+    }
+    this.saving.set(null);
   }
 
   protected resetActions(): void {
