@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import type { Moment, TripDay } from 'shared';
 import { toApiError } from '../../../core/api/api-error';
-import { downloadBlob, photoFileName, squareBlob } from './save-photos';
+import { photoFileName, savePhoto, squareBlob } from './save-photos';
 import { trapTab } from '../dialog-keys';
 import { SwipeDirective } from '../swipe.directive';
 import { MOODS, formatDayLabel, groupByDay, timeOf, type SwipeDirection } from '../trip-mode.logic';
@@ -200,7 +200,7 @@ export class AlbumComponent implements OnInit {
     this.saveError.set('');
     this.saving.set({ done: 0, total: 1 });
     try {
-      downloadBlob(await squareBlob(m.photoUrl), photoFileName(m));
+      await savePhoto(await squareBlob(m.photoUrl), photoFileName(m));
     } catch {
       this.saveError.set('Chưa lưu được ảnh này, hãy thử lại.');
     }
