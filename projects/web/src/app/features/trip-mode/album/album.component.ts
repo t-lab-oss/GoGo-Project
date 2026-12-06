@@ -62,6 +62,8 @@ export class AlbumComponent implements OnInit {
   /** Tiến độ lưu ảnh: null khi không lưu gì. */
   protected readonly saving = signal<{ done: number; total: number } | null>(null);
   protected readonly saveError = signal('');
+  protected readonly savedNotice = signal(false);
+  private savedTimer: ReturnType<typeof setTimeout> | undefined;
 
   private retriedExpired = false;
 
@@ -200,7 +202,11 @@ export class AlbumComponent implements OnInit {
     this.saveError.set('');
     this.saving.set({ done: 0, total: 1 });
     try {
-      await savePhoto(await squareBlob(m.photoUrl), photoFileName(m));
+      if (await savePhoto(await squareBlob(m.photoUrl), photoFileName(m))) {
+        this.savedNotice.set(true);
+        clearTimeout(this.savedTimer);
+        this.savedTimer = setTimeout(() => this.savedNotice.set(false), 2500);
+      }
     } catch {
       this.saveError.set('Chưa lưu được ảnh này, hãy thử lại.');
     }

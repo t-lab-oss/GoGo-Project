@@ -38,17 +38,19 @@ export function downloadBlob(blob: Blob, name: string): void {
 }
 
 /** Điện thoại thì mở bảng chia sẻ của hệ thống để lưu thẳng vào Thư viện ảnh; máy tính tải file về. */
-export async function savePhoto(blob: Blob, name: string): Promise<void> {
+/** Trả về false khi người dùng đóng bảng chia sẻ mà không lưu. */
+export async function savePhoto(blob: Blob, name: string): Promise<boolean> {
   const file = new File([blob], name, { type: blob.type });
   const mobile = window.matchMedia('(pointer: coarse)').matches;
   if (mobile && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
     try {
       await navigator.share({ files: [file] });
-      return;
+      return true;
     } catch (error) {
       // Người dùng đóng bảng chia sẻ thì không báo lỗi.
-      if ((error as DOMException).name === 'AbortError') return;
+      if ((error as DOMException).name === 'AbortError') return false;
     }
   }
   downloadBlob(blob, name);
+  return true;
 }
